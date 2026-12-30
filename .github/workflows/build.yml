@@ -1,0 +1,156 @@
+name: Build Adiland (Windows)
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows 10/11 (.exe / Portable / Setup)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust Stable (MSVC)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Cargo check
+        run: cargo check --release
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Package .exe, Portable .zip & NSIS Setup
+        shell: pwsh
+        run: |
+          Get-Item target\release\adiland.exe | Select-Object Name, Length
+
+          # --- 1. Standalone .exe & Portable Zip ---
+          Copy-Item target\release\adiland.exe Adiland-Windows-x64.exe
+          New-Item -ItemType Directory -Force -Path dist-win | Out-Null
+          Copy-Item target\release\adiland.exe dist-win\adiland.exe
+          if (Test-Path README.md) { Copy-Item README.md dist-win\README.md }
+          Compress-Archive -Path dist-win\* -DestinationPath Adiland-Windows-x64-Portable.zip -Force
+
+          # --- 2. NSIS Installer (Setup.exe) ---
+          $nsis = @'
+          !include "MUI2.nsh"
+          Name "Adiland v1.0.0"
+          OutFile "Adiland-Windows-x64-Setup.exe"
+          InstallDir "$LOCALAPPDATA\Programs\Adiland"
+          RequestExecutionLevel user
+
+          !define MUI_ICON "assets\adiland.ico"
+          !define MUI_UNICON "assets\adiland.ico"
+          !define MUI_ABORTWARNING
+          !define MUI_FINISHPAGE_RUN "$INSTDIR\adiland.exe"
+          !define MUI_FINISHPAGE_RUN_TEXT "Launch Adiland now"
+
+          !insertmacro MUI_PAGE_WELCOME
+          !insertmacro MUI_PAGE_DIRECTORY
+          !insertmacro MUI_PAGE_INSTFILES
+          !insertmacro MUI_PAGE_FINISH
+
+          !insertmacro MUI_UNPAGE_CONFIRM
+          !insertmacro MUI_UNPAGE_INSTFILES
+
+          !insertmacro MUI_LANGUAGE "English"
+
+          VIProductVersion "1.0.0.0"
+          VIAddVersionKey /LANG=${LANG_ENGLISH} "ProductName" "Adiland"
+          VIAddVersionKey /LANG=${LANG_ENGLISH} "CompanyName" "Adiland"
+          VIAddVersionKey /LANG=${LANG_ENGLISH} "FileDescription" "Adiland - Dynamic Island & Living Notch Installer"
+          VIAddVersionKey /LANG=${LANG_ENGLISH} "FileVersion" "1.0.0.0"
+
+          Section "Install"
+            SetOutPath "$INSTDIR"
+            File "target\release\adiland.exe"
+            CreateDirectory "$SMPROGRAMS\Adiland"
+            CreateShortCut "$SMPROGRAMS\Adiland\Adiland.lnk" "$INSTDIR\adiland.exe" "" "$INSTDIR\adiland.exe" 0
+            CreateShortCut "$DESKTOP\Adiland.lnk" "$INSTDIR\adiland.exe" "" "$INSTDIR\adiland.exe" 0
+            WriteUninstaller "$INSTDIR\Uninstall.exe"
+            WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Adiland" "DisplayName" "Adiland - Dynamic Island & Living Notch"
+            WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Adiland" "DisplayIcon" "$INSTDIR\adiland.exe,0"
+            WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Adiland" "Publisher" "Adiland"
+            WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Adiland" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+            WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Adiland" "DisplayVersion" "1.0.0"
+          SectionEnd
+
+          Section "Uninstall"
+            nsExec::ExecToStack 'taskkill /F /IM adiland.exe'
+            Delete "$INSTDIR\adiland.exe"
+            Delete "$INSTDIR\Uninstall.exe"
+            RMDir "$INSTDIR"
+            Delete "$SMPROGRAMS\Adiland\Adiland.lnk"
+            RMDir "$SMPROGRAMS\Adiland"
+            Delete "$DESKTOP\Adiland.lnk"
+            Delete "$SMSTARTUP\Adiland.cmd"
+            DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Adiland"
+            DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Adiland"
+          SectionEnd
+          '@
+          Set-Content -Path installer.nsi -Value $nsis -Encoding UTF8
+
+          $makensis = Get-Command makensis -ErrorAction SilentlyContinue
+          if (-not $makensis -and (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) {
+            $env:Path += ";C:\Program Files (x86)\NSIS"
+            $makensis = Get-Command makensis -ErrorAction SilentlyContinue
+          }
+          if (-not $makensis) {
+            choco install nsis -y --no-progress
+            $env:Path += ";C:\Program Files (x86)\NSIS"
+          }
+          makensis installer.nsi
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Adiland-Windows
+          path: |
+            Adiland-Windows-x64.exe
+            Adiland-Windows-x64-Portable.zip
+            Adiland-Windows-x64-Setup.exe
+
+      - name: Publish GitHub Release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v1.0.0' }}
+          target_commitish: ${{ github.sha }}
+          name: Adiland v1.0.0 — Windows 10/11
+          body: |
+            ## Adiland v1.0.0
+
+            A personalised fork of Arwiland: a native Dynamic Island & Living Notch for Windows 10/11.
+
+            ### What's new in Adiland
+
+            - **Tools tab** — built-in stopwatch (start / pause / reset) plus a live world clock.
+            - **Do Not Disturb** — a moon button in the header silently drops notification toasts; they still land in the Notif history.
+            - **English by default**, full rebrand to Adiland (window class, config folder `%APPDATA%\adiland`, installer, icon, user agent).
+            - All original Arwiland features kept: media player + 13 lyric providers, Pixel-style weather, CPU/RAM telemetry, notifications, Pomodoro + alarm, to-do, file shelf, prayer times, idle eyes.
+
+            ### Downloads
+
+            | Package | Use |
+            | :--- | :--- |
+            | `Adiland-Windows-x64-Setup.exe` | Installer (Start Menu + Desktop shortcut, uninstall entry) |
+            | `Adiland-Windows-x64-Portable.zip` | Portable folder with `adiland.exe` |
+            | `Adiland-Windows-x64.exe` | Single portable executable |
+          draft: false
+          prerelease: false
+          make_latest: "true"
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            Adiland-Windows-x64.exe
+            Adiland-Windows-x64-Portable.zip
+            Adiland-Windows-x64-Setup.exe
