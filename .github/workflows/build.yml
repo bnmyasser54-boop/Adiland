@@ -12,7 +12,7 @@ permissions:
 jobs:
   build-linux:
     name: Build & test Linux (tar.gz / .deb)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
@@ -28,7 +28,18 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Run unit tests
+        env:
+          ADILAND_DUMP_DIR: ${{ github.workspace }}/ui-dumps
+          ADILAND_MEDIA_PREVIEW_DIR: ${{ github.workspace }}/ui-dumps
         run: cargo test --release
+
+      - name: Upload UI render dumps
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Adiland-UI-Dumps
+          path: ui-dumps
+          if-no-files-found: ignore
 
       - name: Build release binary
         run: cargo build --release

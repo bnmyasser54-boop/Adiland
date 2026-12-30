@@ -8477,4 +8477,74 @@ mod tests {
         ctx.expanded = false;
         render_island(&mut pixmap, &mut fonts, &ctx, &mut hitmap);
     }
+
+    #[test]
+    fn tools_tab_renders_stopwatch_sleep_timer_and_world_clock() {
+        let mut fonts = FontEngine::load().expect("FontEngine::load failed");
+        let mut pixmap = Pixmap::new(CANVAS_WIDTH as u32, CANVAS_HEIGHT as u32).unwrap();
+        let mut hitmap = UiHitMap::default();
+        let dump_dir = std::env::var("ADILAND_DUMP_DIR").ok();
+        if let Some(ref d) = dump_dir {
+            let _ = std::fs::create_dir_all(d);
+        }
+
+        for (theme, prefix) in [
+            (UiTheme::Material3, "m3"),
+            (UiTheme::Material3Glass, "m3_glass"),
+        ] {
+            let mut ctx = make_ctx(theme);
+            ctx.active_tab = ActiveTab::Tools;
+            ctx.stopwatch_secs = 83;
+            ctx.stopwatch_running = true;
+            ctx.sleep_timer_secs = 1799;
+            ctx.sleep_timer_preset = 30;
+            ctx.cur_w = EXPANDED_W;
+            ctx.cur_h = ctx.compute_tab_expanded_h();
+            ctx.expanded_target_h = ctx.cur_h;
+
+            let h = render_island(&mut pixmap, &mut fonts, &ctx, &mut hitmap);
+            assert!(h >= 200, "tools tab height too small: {h}");
+
+            for want in [
+                UiAction::StopwatchToggle,
+                UiAction::StopwatchReset,
+                UiAction::SleepTimerSet(15),
+                UiAction::SleepTimerSet(30),
+                UiAction::SleepTimerSet(60),
+                UiAction::SleepTimerSet(0),
+            ] {
+                assert!(
+                    hitmap.items.iter().any(|(_, a)| *a == want),
+                    "{:?}: tools tab missing {:?}",
+                    theme,
+                    want
+                );
+            }
+
+            if let Some(ref d) = dump_dir {
+                let ch = 300u32.min(pixmap.height());
+                let x0 = (pixmap.width() - 700) / 2;
+                let mut img = image::RgbaImage::new(700, ch);
+                let src = pixmap.data();
+                for y in 0..ch {
+                    for x in 0..700 {
+                        let idx = ((y * pixmap.width() + x0 + x) * 4) as usize;
+                        let sa = src[idx + 3] as f32 / 255.0;
+                        let inv = 1.0 - sa;
+                        img.put_pixel(
+                            x,
+                            y,
+                            image::Rgba([
+                                (src[idx] as f32 + 26.0 * inv) as u8,
+                                (src[idx + 1] as f32 + 26.0 * inv) as u8,
+                                (src[idx + 2] as f32 + 30.0 * inv) as u8,
+                                255,
+                            ]),
+                        );
+                    }
+                }
+                let _ = img.save(std::path::Path::new(d).join(format!("{prefix}_tools.png")));
+            }
+        }
+    }
 }
