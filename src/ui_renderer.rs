@@ -5907,6 +5907,47 @@ fn draw_page_media(
         );
     }
 
+    // 1b. Animated equalizer strip (top-left of the card): 16 bars driven by `wave_phase`
+    //     while a track is playing, calm low bars when paused.
+    {
+        let eq_n = 16usize;
+        let eq_gap = 2.4f32;
+        let eq_max_h = 17.0f32;
+        let eq_avail = (chip_x - px - 14.0).max(0.0);
+        let eq_bar_w = ((eq_avail - (eq_n as f32 - 1.0) * eq_gap) / eq_n as f32).clamp(1.6, 3.4);
+        if eq_avail >= 60.0 {
+            let playing = ctx.cached_media.playing;
+            let mid = (eq_n as f32 - 1.0) * 0.5;
+            for i in 0..eq_n {
+                let fi = i as f32;
+                let center_env = 1.0 - (fi - mid).abs() / (mid + 1.0);
+                let bh = if playing {
+                    let t = i as f64 * 0.62;
+                    let s1 = (ctx.wave_phase * 1.55 + t).sin() * 0.5 + 0.5;
+                    let s2 = (ctx.wave_phase * 0.85 - t * 1.35).cos() * 0.5 + 0.5;
+                    let s3 = (ctx.wave_phase * 2.35 + t * 0.45).sin() * 0.5 + 0.5;
+                    let amp = (s1 * 0.45 + s2 * 0.35 + s3 * 0.20) as f32;
+                    let ratio = (0.22 + 0.78 * amp) * (0.45 + 0.55 * center_env);
+                    (eq_max_h * ratio).clamp(2.6, eq_max_h)
+                } else {
+                    (eq_max_h * (0.14 + 0.16 * center_env)).clamp(2.2, eq_max_h)
+                };
+                let bx = px + fi * (eq_bar_w + eq_gap);
+                let by = top_cy - bh * 0.5;
+                let a = if playing { 236 } else { 120 };
+                fill_round_rect(
+                    pixmap,
+                    bx,
+                    by,
+                    eq_bar_w,
+                    bh,
+                    eq_bar_w * 0.5,
+                    alpha_scale(rgba_u8(fg_primary, a), op),
+                );
+            }
+        }
+    }
+
     // 2. MIDDLE ROW: Track Title & Artist (left) + Large Expressive Pixel Squircle Play/Pause Button (right)
     let mid_cy = if has_lyrics { y + 61.0 } else { y + 79.0 };
     let morph = ctx.play_morph.clamp(0.0, 1.0);
