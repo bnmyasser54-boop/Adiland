@@ -251,6 +251,8 @@ pub struct RuntimeContext {
     pub last_notified_prayer: String,
     pub weather: WeatherSnapshot,
     pub last_weather_seq: u64,
+    pub last_weather_alert_key: String,
+    pub last_battery_alert_key: String,
 
     // Notifications
     pub active_notif_toast: Option<IslandNotification>,
@@ -406,6 +408,8 @@ impl RuntimeContext {
             last_notified_prayer: String::new(),
             weather: initial_weather,
             last_weather_seq: 0,
+            last_weather_alert_key: String::new(),
+            last_battery_alert_key: String::new(),
             active_notif_toast: None,
             notif_toast_remaining: 0.0,
             notif_toast_total: 5.0,

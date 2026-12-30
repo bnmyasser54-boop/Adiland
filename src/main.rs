@@ -1796,6 +1796,40 @@ fn main() {
                     update_target_size(&mut ctx);
                 }
                 ctx.cached_metrics = guard.metrics.clone();
+                // Low battery heads-up: at most once per 30 minutes while below 15%.
+                if let Some(bp) = ctx.cached_metrics.battery_percent {
+                    if bp <= 15 && !ctx.cached_metrics.battery_charging {
+                        let key = format!(
+                            "{}-bat",
+                            Local::now().format("%Y-%m-%d %H").to_string()
+                                + if Local::now().minute() < 30 { "-a" } else { "-b" }
+                        );
+                        if ctx.last_battery_alert_key != key {
+                            ctx.last_battery_alert_key = key;
+                            if ctx.app_state.notif_enabled && ctx.app_state.system_event_notifs {
+                                if is_english(&ctx.app_state.language) {
+                                    notif_hub.push_notification(
+                                        "Battery",
+                                        "battery-caution-symbolic",
+                                        &format!("Battery low — {}%", bp),
+                                        "Plug in your charger to keep the island alive.",
+                                        2,
+                                        "device",
+                                    );
+                                } else {
+                                    notif_hub.push_notification(
+                                        "Baterai",
+                                        "battery-caution-symbolic",
+                                        &format!("Baterai lemah — {}%", bp),
+                                        "Sambungkan pengisi daya agar tetap menyala.",
+                                        2,
+                                        "device",
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
                 ctx.album_art = art_mgr.resolve(
                     ctx.cached_media.has_player,
                     &ctx.cached_media.title,
@@ -1823,6 +1857,40 @@ fn main() {
         if w_seq != ctx.last_weather_seq {
             ctx.last_weather_seq = w_seq;
             ctx.weather = weather_mgr.snapshot();
+            // Rain heads-up: at most once per hour when the chance of rain is high.
+            if ctx.weather.fetched_ok && ctx.weather.rain_prob_pct >= 60 {
+                let key = format!("{}-rain", Local::now().format("%Y-%m-%d %H"));
+                if ctx.last_weather_alert_key != key {
+                    ctx.last_weather_alert_key = key;
+                    if ctx.app_state.notif_enabled && ctx.app_state.system_event_notifs {
+                        if is_english(&ctx.app_state.language) {
+                            notif_hub.push_notification(
+                                "Weather",
+                                "weather-rain-symbolic",
+                                &format!("Rain likely in {}", ctx.weather.city),
+                                &format!(
+                                    "{}% chance of rain — take an umbrella.",
+                                    ctx.weather.rain_prob_pct
+                                ),
+                                1,
+                                "weather",
+                            );
+                        } else {
+                            notif_hub.push_notification(
+                                "Cuaca",
+                                "weather-rain-symbolic",
+                                &format!("Kemungkinan hujan di {}", ctx.weather.city),
+                                &format!(
+                                    "Peluang hujan {}% — bawa payung.",
+                                    ctx.weather.rain_prob_pct
+                                ),
+                                1,
+                                "weather",
+                            );
+                        }
+                    }
+                }
+            }
             if ctx.expanded && ctx.active_tab == ActiveTab::Media {
                 needs_redraw = true;
             }
