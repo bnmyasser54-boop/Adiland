@@ -1581,7 +1581,9 @@ fn main() {
                                     "prayer",
                                 );
                             }
-                            play_alert_sound();
+                            if !ctx.app_state.dnd_enabled {
+                                play_alert_sound();
+                            }
                         }
                         break;
                     }
@@ -1643,7 +1645,9 @@ fn main() {
                             "timer",
                         );
                     }
-                    play_alert_sound();
+                    if !ctx.app_state.dnd_enabled {
+                        play_alert_sound();
+                    }
                     ctx.pomo_break_mode = !ctx.pomo_break_mode;
                     let mins = if ctx.pomo_break_mode {
                         ctx.app_state.pomo_break_mins
