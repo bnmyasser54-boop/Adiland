@@ -69,6 +69,7 @@ pub enum UiAction {
     PomoToggleMode,
     StopwatchToggle,
     StopwatchReset,
+    SleepTimerSet(i32),
     ToggleDnd,
     AlarmAdjustHour(i32),
     AlarmAdjustMin(i32),
@@ -7036,14 +7037,77 @@ pub(crate) fn draw_page_tools(
         pixmap, fonts, ctx, hitmap, lx + w1 + 6.0, btn_y, "Reset", false, op, UiAction::StopwatchReset,
     );
 
-    // RIGHT CARD: WORLD CLOCK
+    // RIGHT COLUMN: SLEEP TIMER (top) + WORLD CLOCK (bottom)
     let rx = x + cw + gap;
-    fill_m3_surface_rect(pixmap, rx, y, cw, h, 20.0, m3.surface_low, gt.surface_low_a, op, gt.shell_bg);
     let rlx = rx + 14.0;
+    let st_h = 68.0;
+
+    // --- Sleep timer card (pauses playback when the countdown hits zero) ---
+    fill_m3_surface_rect(pixmap, rx, y, cw, st_h, 20.0, m3.surface_low, gt.surface_low_a, op, gt.shell_bg);
     fonts.draw_text_centered_y(
         pixmap,
         rlx,
-        ly + 6.0,
+        y + 16.0,
+        if en { "SLEEP TIMER" } else { "TIMER TIDUR" },
+        10.4,
+        true,
+        alpha_scale(rgba_u8(m3.primary, 255), op),
+        None,
+    );
+    if ctx.sleep_timer_secs > 0 {
+        let sm = ctx.sleep_timer_secs / 60;
+        let ss = ctx.sleep_timer_secs % 60;
+        let t_txt = format!("{:02}:{:02}", sm, ss);
+        let tw = fonts.measure_width(&t_txt, 13.4, true);
+        fonts.draw_text_centered_y(
+            pixmap,
+            rlx + lw - tw,
+            y + 16.0,
+            &t_txt,
+            13.4,
+            true,
+            alpha_scale(rgba_u8(m3.on_surface, 255), op),
+            None,
+        );
+    } else {
+        let off_lbl = if en { "Off" } else { "Mati" };
+        let tw = fonts.measure_width(off_lbl, 10.6, true);
+        fonts.draw_text_centered_y(
+            pixmap,
+            rlx + lw - tw,
+            y + 16.0,
+            off_lbl,
+            10.6,
+            true,
+            alpha_scale(rgba_u8(m3.on_surface_variant, 230), op),
+            None,
+        );
+    }
+    let sleep_chips: [(&str, i32); 4] = [
+        ("15m", 15),
+        ("30m", 30),
+        ("60m", 60),
+        (if en { "Off" } else { "Mati" }, 0),
+    ];
+    let mut cx = rlx;
+    for (lbl, mins) in sleep_chips.iter() {
+        let selected = ctx.sleep_timer_preset == (*mins).max(0) as u32;
+        let style = if selected { M3BtnStyle::Filled } else { M3BtnStyle::Subtle };
+        let bw = draw_m3_btn_corners(
+            pixmap, fonts, ctx, hitmap, cx, y + 34.0, 22.0, 9.0, 10.2, lbl, style,
+            (11.0, 11.0, 11.0, 11.0), &m3, op, UiAction::SleepTimerSet(*mins),
+        );
+        cx += bw + 4.0;
+    }
+
+    // --- World clock card ---
+    let wc_y = y + st_h + gap;
+    let wc_h = (h - st_h - gap).max(40.0);
+    fill_m3_surface_rect(pixmap, rx, wc_y, cw, wc_h, 20.0, m3.surface_low, gt.surface_low_a, op, gt.shell_bg);
+    fonts.draw_text_centered_y(
+        pixmap,
+        rlx,
+        wc_y + 16.0,
         if en { "WORLD CLOCK" } else { "JAM DUNIA" },
         10.4,
         true,
@@ -7058,7 +7122,7 @@ pub(crate) fn draw_page_tools(
         ("New York", -5),
         ("Tokyo", 9),
     ];
-    let mut cy = ly + 26.0;
+    let mut cy = wc_y + 36.0;
     for (city, off) in cities.iter() {
         let t = now_utc + chrono::Duration::hours(*off as i64);
         let t_txt = t.format("%H:%M").to_string();
@@ -7083,7 +7147,7 @@ pub(crate) fn draw_page_tools(
             alpha_scale(rgba_u8(m3.on_surface, 250), op),
             None,
         );
-        cy += 22.0;
+        cy += 21.0;
     }
 }
 

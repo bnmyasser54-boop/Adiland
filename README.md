@@ -10,7 +10,8 @@
 
 | Feature | Details |
 | :--- | :--- |
-| **Tools tab** | New 7th tab. Left card: a stopwatch with Start / Pause / Reset and a live status chip. Right card: a world clock (Cairo · London · New York · Tokyo). |
+| **Tools tab** | New 7th tab. Left card: a stopwatch with Start / Pause / Reset and a live status chip. Right column: a **sleep timer** (15m / 30m / 60m / Off — pauses playback when the countdown hits zero) and a world clock (Cairo · London · New York · Tokyo). |
+| **Now Playing toast** | When the track changes, the island shows a small "Now Playing" toast with the song and artist · album. It is toast-only, so it never clutters the Notif history. |
 | **Do Not Disturb** | A crescent-moon button in the expanded header. While on, notification toasts are silently dropped and the island stays quiet — every notification still lands in the **Notif** history tab. |
 | **English by default** | Fresh installs start in English (Indonesian is still available in Settings). |
 | **Full rebrand** | Window class `AdilandOverlayClass`, single-instance mutex, config folder `%APPDATA%\adiland`, installer, icon, user agent and log prefix. |

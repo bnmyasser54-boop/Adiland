@@ -920,6 +920,16 @@ fn main() {
                                         ctx.stopwatch_secs = 0;
                                         needs_redraw = true;
                                     }
+                                    UiAction::SleepTimerSet(mins) => {
+                                        if mins <= 0 {
+                                            ctx.sleep_timer_secs = 0;
+                                            ctx.sleep_timer_preset = 0;
+                                        } else {
+                                            ctx.sleep_timer_secs = (mins as u32) * 60;
+                                            ctx.sleep_timer_preset = mins as u32;
+                                        }
+                                        needs_redraw = true;
+                                    }
                                     UiAction::ToggleDnd => {
                                         ctx.app_state.dnd_enabled = !ctx.app_state.dnd_enabled;
                                         ctx.app_state.save();
@@ -1598,6 +1608,49 @@ fn main() {
                 }
             }
 
+            // Sleep timer tick: pause the music when the countdown reaches zero
+            if ctx.sleep_timer_secs > 0 {
+                ctx.sleep_timer_secs -= 1;
+                if ctx.expanded && ctx.active_tab == ActiveTab::Tools {
+                    needs_redraw = true;
+                }
+                if ctx.sleep_timer_secs == 0 {
+                    ctx.sleep_timer_preset = 0;
+                    if ctx.cached_media.has_player && ctx.cached_media.playing {
+                        ctx.cached_media.playing = false;
+                        ctx.last_media_toggle_at = Some(now);
+                        let bus = ctx.cached_media.active_bus.clone();
+                        thread::spawn(move || {
+                            let _ = send_mpris_command(bus.as_deref(), "PlayPause");
+                            thread::sleep(Duration::from_millis(60));
+                            wake_background_monitor();
+                        });
+                    }
+                    if ctx.app_state.notif_enabled {
+                        if en {
+                            notif_hub.push_notification(
+                                "Sleep Timer",
+                                "alarm-symbolic",
+                                "Sleep timer ended",
+                                "Playback paused.",
+                                1,
+                                "timer",
+                            );
+                        } else {
+                            notif_hub.push_notification(
+                                "Timer Tidur",
+                                "alarm-symbolic",
+                                "Timer tidur selesai",
+                                "Pemutaran dijeda.",
+                                1,
+                                "timer",
+                            );
+                        }
+                    }
+                    needs_redraw = true;
+                }
+            }
+
             // Pomodoro tick
             if ctx.pomo_running {
                 if ctx.pomo_remaining_secs > 1 {
@@ -1790,6 +1843,29 @@ fn main() {
                     needs_redraw = true;
                 }
                 ctx.cached_media = new_m;
+                // "Now Playing" toast when the track changes (toast only, not saved to Notif history).
+                if track_changed
+                    && ctx.cached_media.has_player
+                    && !ctx.cached_media.title.is_empty()
+                    && ctx.app_state.notif_enabled
+                {
+                    let now_en = is_english(&ctx.app_state.language);
+                    let np_body = if ctx.cached_media.artist.is_empty() {
+                        ctx.cached_media.album.clone()
+                    } else if ctx.cached_media.album.is_empty() {
+                        ctx.cached_media.artist.clone()
+                    } else {
+                        format!("{} · {}", ctx.cached_media.artist, ctx.cached_media.album)
+                    };
+                    notif_hub.push_toast_only(
+                        if now_en { "Now Playing" } else { "Sedang Diputar" },
+                        "audio-x-generic-symbolic",
+                        &ctx.cached_media.title,
+                        &np_body,
+                        0,
+                        "media",
+                    );
+                }
                 if (play_changed && !ctx.expanded)
                     || (has_player_changed && ctx.expanded && ctx.active_tab == ActiveTab::Media)
                 {

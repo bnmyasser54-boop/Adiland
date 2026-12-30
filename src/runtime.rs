@@ -204,6 +204,10 @@ pub struct RuntimeContext {
     pub stopwatch_running: bool,
     pub stopwatch_secs: u32,
 
+    // Media sleep timer: pauses playback when it reaches zero (0 = off)
+    pub sleep_timer_secs: u32,
+    pub sleep_timer_preset: u32,
+
     // Media & Lyrics
     pub cached_media: MediaStatus,
     pub album_art: Option<Arc<AlbumArt>>,
@@ -367,6 +371,8 @@ impl RuntimeContext {
             last_triggered_alarm_key: String::new(),
             stopwatch_running: false,
             stopwatch_secs: 0,
+            sleep_timer_secs: 0,
+            sleep_timer_preset: 0,
             cached_media: MediaStatus::default(),
             album_art: None,
             last_art_seq: 0,
@@ -553,7 +559,7 @@ impl RuntimeContext {
             ActiveTab::Media => {
                 if self.app_state.resolved_theme() == crate::state::UiTheme::Classic {
                     198.0
-                } else if !self.cached_media.has_player || self.cur_lyric.is_empty() {
+                } else if !self.cached_media.has_player {
                     216.0
                 } else {
                     276.0
@@ -585,7 +591,7 @@ impl RuntimeContext {
                 }
             }
             ActiveTab::Prayer => 214.0,
-            ActiveTab::Tools => 196.0,
+            ActiveTab::Tools => 236.0,
             ActiveTab::Settings => 384.0,
         }
     }

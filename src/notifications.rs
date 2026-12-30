@@ -282,6 +282,35 @@ impl NotificationHub {
         guard.seq = guard.seq.wrapping_add(1);
     }
 
+    /// Push a transient toast that is NOT recorded in the notification history
+    /// (used for "Now Playing" announcements on track change).
+    pub fn push_toast_only(
+        &self,
+        app_name: &str,
+        app_icon: &str,
+        summary: &str,
+        body: &str,
+        urgency: u8,
+        category: &str,
+    ) {
+        let mut guard = self.inner.lock().unwrap();
+        let id = guard.next_id;
+        guard.next_id += 1;
+        let notif = IslandNotification {
+            id,
+            app_name: app_name.to_string(),
+            app_icon: app_icon.trim().to_string(),
+            summary: summary.to_string(),
+            body: body.to_string(),
+            urgency,
+            timestamp_str: Local::now().format("%H:%M").to_string(),
+            category: category.to_string(),
+            read: true,
+        };
+        guard.pending_toasts.push_back(notif);
+        guard.seq = guard.seq.wrapping_add(1);
+    }
+
     pub fn pop_next_toast(&self) -> Option<IslandNotification> {
         let mut guard = self.inner.lock().unwrap();
         guard.pending_toasts.pop_front()
